@@ -229,11 +229,23 @@ class _NewThemeDialogState extends State<NewThemeDialog> {
     super.dispose();
   }
 
-  String get _slug => _idTyped ? _id.text.trim() : slugify(_title.text);
+  // Un solo controlador para el identificador, el mismo de principio a fin, y
+  // escrito solo desde el título. Antes se creaba uno nuevo en cada repintado
+  // mientras no se tocaba, y al escribir a mano se reasignaba su texto en cada
+  // pulsación: eso borra la posición del cursor (queda en -1) y cambia de
+  // controlador debajo del campo con el foco dentro. macOS lo tolera; en
+  // Windows el campo se desincroniza del teclado y el tema no se podía crear
+  // escribiendo el identificador a mano.
+  String get _slug => _id.text.trim();
 
   bool get _taken => widget.taken.contains(_slug);
 
-  bool get _valid => _slug.isNotEmpty && !_taken;
+  /// El mismo formato que exige el diálogo de documentos: es lo que acaba en
+  /// `themes.yaml` y en el `themes:` de cada documento, y el motor no lo
+  /// corrige.
+  bool get _wellFormed => RegExp(r'^[a-z0-9][a-z0-9-]*$').hasMatch(_slug);
+
+  bool get _valid => _wellFormed && !_taken;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -261,23 +273,28 @@ class _NewThemeDialogState extends State<NewThemeDialog> {
               labelText: tr('Cómo se llama'),
               hintText: tr('Tema 1: el número y la recta real'),
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (value) => setState(() {
+              if (!_idTyped) _id.text = slugify(value);
+            }),
           ),
           const SizedBox(height: 10),
           TextField(
             key: const Key('new-theme-id'),
-            controller: _idTyped ? _id : (TextEditingController(text: _slug)),
+            controller: _id,
             decoration: InputDecoration(
               labelText: tr('Identificador'),
               helperText: tr('Lo que escriben los documentos en `themes:`'),
               errorText: _taken
                   ? tr('Ya hay un tema con ese identificador')
-                  : null,
+                  : (_slug.isEmpty || _wellFormed
+                        ? null
+                        : tr('Minúsculas, dígitos y guiones')),
             ),
-            onChanged: (value) => setState(() {
-              _idTyped = true;
-              _id.text = value;
-            }),
+            // Solo se apunta que se ha tocado: el texto ya lo ha puesto el
+            // propio campo, y volver a asignarlo aquí es lo que rompía el
+            // cursor. Vaciarlo del todo devuelve el identificador al título.
+            onChanged: (value) =>
+                setState(() => _idTyped = value.trim().isNotEmpty),
           ),
         ],
       ),

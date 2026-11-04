@@ -343,6 +343,49 @@ void main() {
     expect(id.controller!.text, 'tema-3-series-numericas');
   });
 
+  testWidgets('el identificador del tema se puede escribir a mano', (
+    tester,
+  ) async {
+    // El fallo que tenía en Windows: el campo cambiaba de controlador al
+    // empezar a escribir y se le reasignaba el texto en cada pulsación, lo
+    // que deja el cursor en -1. Escribir el identificador a mano no llegaba
+    // a dar un tema que se pudiera crear.
+    await pump(tester);
+    await tester.tap(find.byKey(const Key('add-theme')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('new-theme-title')), 'Tema 3');
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('new-theme-id'));
+    final before = tester.widget<TextField>(field).controller;
+
+    // Letra a letra, como en el teclado, y no de una vez.
+    var typed = '';
+    for (final letter in 'series'.split('')) {
+      typed += letter;
+      await tester.enterText(field, typed);
+      await tester.pump();
+      final controller = tester.widget<TextField>(field).controller!;
+      expect(identical(controller, before), isTrue);
+      expect(controller.selection.isValid, isTrue);
+    }
+    expect(tester.widget<TextField>(field).controller!.text, 'series');
+
+    // Lo escrito a mano manda: cambiar el título ya no lo pisa.
+    await tester.enterText(find.byKey(const Key('new-theme-title')), 'Otro');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'series');
+
+    // Y uno mal formado no deja crear.
+    await tester.enterText(field, 'Series Numéricas');
+    await tester.pumpAndSettle();
+    expect(find.text('Minúsculas, dígitos y guiones'), findsOneWidget);
+    final confirm = tester.widget<FilledButton>(
+      find.byKey(const Key('confirm-new-theme')),
+    );
+    expect(confirm.onPressed, isNull);
+  });
+
   testWidgets('cada tema tiene su botón para crear un documento dentro', (
     tester,
   ) async {
