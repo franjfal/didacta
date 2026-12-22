@@ -97,6 +97,12 @@ void main() {
                       'bytes': 2048,
                     },
                     {'path': 'files/g/perdido.mp4', 'bytes': null},
+                    {
+                      'path': 'files/g/p1.pdf',
+                      'title': 'Lámina p1',
+                      'folder': 'Láminas',
+                      'bytes': 1024,
+                    },
                   ],
                 },
               ],
@@ -133,7 +139,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 20));
     }
 
-    expect(find.text('0 documentos · 2 archivos'), findsOneWidget);
+    expect(find.text('0 documentos · 3 archivos'), findsOneWidget);
     expect(find.text('Los 17 grupos'), findsOneWidget);
     expect(find.text('Una autora'), findsOneWidget);
     expect(find.text('PDF · 2 KB'), findsOneWidget);
@@ -141,11 +147,18 @@ void main() {
     expect(find.text('no está en el repositorio'), findsOneWidget);
     expect(find.byKey(const Key('add-files-tema-1')), findsOneWidget);
 
+    // La carpeta sale cerrada, y se abre con un clic.
+    expect(find.text('Láminas'), findsOneWidget);
+    expect(find.text('Lámina p1'), findsNothing);
+    await tester.tap(find.byKey(const Key('theme-folder-tema-1-Láminas')));
+    await tester.pumpAndSettle();
+    expect(find.text('Lámina p1'), findsOneWidget);
+
     await tester.tap(
       find.byKey(const Key('theme-file-menu-files/g/grupos.pdf')),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Cambiar nombre y procedencia'), findsOneWidget);
+    expect(find.text('Cambiar nombre, carpeta y procedencia'), findsOneWidget);
     expect(find.text('Quitar del tema'), findsOneWidget);
   });
 }

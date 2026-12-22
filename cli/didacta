@@ -2939,11 +2939,13 @@ def cmd_files_add(args):
             raise files_mod.FilesError(
                 "`--title` es para un archivo; con varios, uno a uno")
         entry, theme = _theme_of(args, root, settings)
-        folder = args.folder or "%s/%s" % (args.course, theme.id)
+        into = args.into or "/".join(part for part in (
+            args.course, theme.id,
+            files_mod.safe_name(args.folder) if args.folder else "") if part)
         files = list(theme.files)
         known = {each.path: each for each in files}
         for source in args.file:
-            path = files_mod.store(root, os.path.expanduser(source), folder)
+            path = files_mod.store(root, os.path.expanduser(source), into)
             title = args.title or os.path.splitext(os.path.basename(source))[0]
             if path in known:
                 # Volver a añadirlo es la forma de corregirle el título.
@@ -2951,8 +2953,11 @@ def cmd_files_add(args):
                     known[path].title = args.title
                 if args.source:
                     known[path].source = args.source
+                if args.folder is not None:
+                    known[path].folder = files_mod.folder_name(args.folder)
             else:
-                each = files_mod.ThemeFile(path, title, args.source)
+                each = files_mod.ThemeFile(path, title, args.source,
+                                           args.folder)
                 known[path] = each
                 files.append(each)
             print(S.ok("guardado ") + path)
@@ -2977,12 +2982,35 @@ def cmd_files_edit(args):
             each.title = args.title
         if args.source is not None:
             each.source = args.source
+        if args.folder is not None:
+            each.folder = files_mod.folder_name(args.folder)
         files_mod.write(os.path.join(entry.directory, repo_mod.THEMES_META),
                         theme.id, theme.files)
     except files_mod.FilesError as exc:
         print(S.bad(str(exc)), file=sys.stderr)
         return 1
     print(S.ok("cambiado ") + args.file)
+    return 0
+
+
+def cmd_files_rename_folder(args):
+    """Cambia el nombre de una carpeta de un tema, o la deshace."""
+    root, settings = load_repo(args)
+    try:
+        entry, theme = _theme_of(args, root, settings)
+        old = files_mod.folder_name(args.old)
+        inside = [each for each in theme.files if each.folder == old]
+        if not old or not inside:
+            raise files_mod.FilesError(
+                "%s no tiene la carpeta «%s»" % (theme.id, args.old))
+        for each in inside:
+            each.folder = files_mod.folder_name(args.new)
+        files_mod.write(os.path.join(entry.directory, repo_mod.THEMES_META),
+                        theme.id, theme.files)
+    except files_mod.FilesError as exc:
+        print(S.bad(str(exc)), file=sys.stderr)
+        return 1
+    print(S.ok("cambiada ") + "%s: %d archivos" % (old, len(inside)))
     return 0
 
 
@@ -4707,18 +4735,33 @@ def main(argv=None):
     q.add_argument("--theme", required=True, metavar="ID")
     q.add_argument("--title", help="cómo se enseña (por defecto, su nombre)")
     q.add_argument("--source", help="de quién es o de dónde salió")
-    q.add_argument("--folder", metavar="CARPETA",
-                   help="dentro de `files/` (por defecto, asignatura/tema)")
+    q.add_argument("--folder", metavar="NOMBRE",
+                   help="la carpeta del tema en que se enseñan")
+    q.add_argument("--into", metavar="RUTA",
+                   help="dónde se guardan dentro de `files/` (por defecto, "
+                        "asignatura/tema)")
     q.set_defaults(func=cmd_files_add)
 
-    q = files_sub.add_parser("edit", help="cambiar su título o procedencia")
+    q = files_sub.add_parser("edit", help="cambiar su título, procedencia o "
+                                         "carpeta")
     q.add_argument("course")
     q.add_argument("year")
     q.add_argument("file", help="su ruta, `files/…`")
     q.add_argument("--theme", required=True, metavar="ID")
     q.add_argument("--title")
     q.add_argument("--source")
+    q.add_argument("--folder", metavar="NOMBRE",
+                   help="pasarlo a esta carpeta del tema; vacía, suelto")
     q.set_defaults(func=cmd_files_edit)
+
+    q = files_sub.add_parser(
+        "rename-folder", help="cambiar el nombre de una carpeta de un tema")
+    q.add_argument("course")
+    q.add_argument("year")
+    q.add_argument("old", help="cómo se llama")
+    q.add_argument("new", help="cómo se va a llamar; vacío, se deshace")
+    q.add_argument("--theme", required=True, metavar="ID")
+    q.set_defaults(func=cmd_files_rename_folder)
 
     q = files_sub.add_parser("remove", help="quitar un archivo de un tema")
     q.add_argument("course")

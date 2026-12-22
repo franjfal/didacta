@@ -45,6 +45,7 @@ Future<void> addThemeFiles(
   required String course,
   required String year,
   required CourseTheme theme,
+  String folder = '',
 }) async {
   final chosen = await openFiles(confirmButtonText: tr('Guardar en el tema'));
   if (chosen.isEmpty || !context.mounted) return;
@@ -55,6 +56,8 @@ Future<void> addThemeFiles(
           ? tr('Guardar «{0}»', [chosen.single.name])
           : tr('Guardar {0} archivos', [chosen.length]),
       title: chosen.length == 1 ? _stem(chosen.single.name) : null,
+      folder: folder,
+      folders: theme.folders,
     ),
   );
   if (about == null || !context.mounted) return;
@@ -68,6 +71,7 @@ Future<void> addThemeFiles(
       files: [for (final file in chosen) file.path],
       title: about.title,
       source: about.source,
+      folder: about.folder,
     ),
     repo: theme.repo,
     done: chosen.length == 1
@@ -82,7 +86,7 @@ String _stem(String name) {
   return dot <= 0 ? name : name.substring(0, dot);
 }
 
-class ThemeFilesList extends StatelessWidget {
+class ThemeFilesList extends StatefulWidget {
   const ThemeFilesList({
     super.key,
     required this.session,
@@ -95,6 +99,20 @@ class ThemeFilesList extends StatelessWidget {
   final String course;
   final String year;
   final CourseTheme theme;
+
+  @override
+  State<ThemeFilesList> createState() => _ThemeFilesListState();
+}
+
+class _ThemeFilesListState extends State<ThemeFilesList> {
+  /// Las que están abiertas. Empiezan cerradas: una carpeta existe para no
+  /// ver diecisiete láminas cuando se busca otra cosa.
+  final Set<String> _unfolded = {};
+
+  Session get session => widget.session;
+  String get course => widget.course;
+  String get year => widget.year;
+  CourseTheme get theme => widget.theme;
 
   @override
   Widget build(BuildContext context) {
@@ -113,12 +131,153 @@ class ThemeFilesList extends StatelessWidget {
             ),
           ),
         ),
-        for (final file in theme.files) _tile(context, file),
+        for (final folder in theme.folders) ...[
+          _folder(context, folder),
+          if (_unfolded.contains(folder))
+            for (final file in theme.files)
+              if (file.folder == folder) _tile(context, file, indent: 24),
+        ],
+        for (final file in theme.files)
+          if (file.folder.isEmpty) _tile(context, file),
       ],
     );
   }
 
-  Widget _tile(BuildContext context, ThemeFile file) {
+  Widget _folder(BuildContext context, String folder) {
+    final open = _unfolded.contains(folder);
+    final inside = [
+      for (final file in theme.files)
+        if (file.folder == folder) file,
+    ];
+    // Con dos repositorios, la carpeta puede tener archivos de los dos, y
+    // renombrarla en uno la partiría: solo cuando es de uno.
+    final repos = {for (final file in inside) file.repo};
+    final canRename = repos.length == 1 && session.canWriteIn(repos.single);
+    final canAdd = session.canWriteIn(theme.repo);
+    return InkWell(
+      key: Key('theme-folder-${theme.id}-$folder'),
+      onTap: () => setState(
+        () => open ? _unfolded.remove(folder) : _unfolded.add(folder),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 3, 6, 3),
+        child: Row(
+          children: [
+            Icon(
+              open ? Icons.folder_open_outlined : Icons.folder_outlined,
+              size: 17,
+              color: context.palette.muted,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                folder,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (inside.any((file) => file.missing)) ...[
+              Icon(Icons.error_outline, size: 15, color: context.palette.ex),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              inside.length == 1
+                  ? tr('1 archivo')
+                  : tr('{0} archivos', [inside.length]),
+              style: TextStyle(fontSize: 11.5, color: context.palette.muted),
+            ),
+            Icon(
+              open ? Icons.expand_less : Icons.expand_more,
+              size: 17,
+              color: context.palette.muted,
+            ),
+            if (canAdd || canRename)
+              PopupMenuButton<VoidCallback>(
+                key: Key('theme-folder-menu-${theme.id}-$folder'),
+                tooltip: tr('Qué hacer con esta carpeta'),
+                icon: const Icon(Icons.more_vert, size: 17),
+                onSelected: (action) => action(),
+                itemBuilder: (_) => [
+                  if (canAdd)
+                    PopupMenuItem(
+                      value: () => unawaited(
+                        addThemeFiles(
+                          context,
+                          session,
+                          course: course,
+                          year: year,
+                          theme: theme,
+                          folder: folder,
+                        ),
+                      ),
+                      child: Text(tr('Guardar archivos aquí')),
+                    ),
+                  if (canRename) ...[
+                    PopupMenuItem(
+                      value: () => unawaited(
+                        _renameFolder(context, folder, repos.single),
+                      ),
+                      child: Text(tr('Cambiar el nombre de la carpeta')),
+                    ),
+                    PopupMenuItem(
+                      value: () => unawaited(
+                        _moveFolder(context, folder, '', repos.single),
+                      ),
+                      child: Text(tr('Deshacer la carpeta')),
+                    ),
+                  ],
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _renameFolder(
+    BuildContext context,
+    String folder,
+    String repo,
+  ) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => _FolderNameDialog(name: folder),
+    );
+    if (name == null || name == folder || !context.mounted) return;
+    await _moveFolder(context, folder, name, repo);
+  }
+
+  Future<void> _moveFolder(
+    BuildContext context,
+    String from,
+    String to,
+    String repo,
+  ) async {
+    final done = await runAdmin(
+      context,
+      session,
+      (admin) => admin.renameThemeFolder(
+        course: course,
+        year: year,
+        theme: theme.id,
+        from: from,
+        to: to,
+      ),
+      repo: repo,
+      done: to.isEmpty
+          ? tr('Carpeta deshecha: sus archivos siguen en el tema.')
+          : tr('Carpeta cambiada.'),
+    );
+    if (!done) return;
+    if (mounted && _unfolded.remove(from) && to.isNotEmpty) _unfolded.add(to);
+    await session.reloadCatalogue();
+  }
+
+  Widget _tile(BuildContext context, ThemeFile file, {double indent = 0}) {
     final muted = TextStyle(fontSize: 11.5, color: context.palette.muted);
     final canWrite = session.canWriteIn(file.repo);
     final canOpen = !file.missing && session.pathOf(file.repo) != null;
@@ -126,7 +285,7 @@ class ThemeFilesList extends StatelessWidget {
       key: Key('theme-file-${file.path}'),
       onTap: canOpen ? () => unawaited(_open(context, file)) : null,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 3, 6, 3),
+        padding: EdgeInsets.fromLTRB(16 + indent, 3, 6, 3),
         child: Row(
           children: [
             Icon(
@@ -183,7 +342,7 @@ class ThemeFilesList extends StatelessWidget {
                 if (canWrite) ...[
                   PopupMenuItem(
                     value: () => unawaited(_edit(context, file)),
-                    child: Text(tr('Cambiar nombre y procedencia')),
+                    child: Text(tr('Cambiar nombre, carpeta y procedencia')),
                   ),
                   PopupMenuItem(
                     value: () => unawaited(_remove(context, file)),
@@ -223,9 +382,11 @@ class ThemeFilesList extends StatelessWidget {
     final about = await showDialog<ThemeFileDetails>(
       context: context,
       builder: (context) => ThemeFileDialog(
-        heading: tr('Cambiar nombre y procedencia'),
+        heading: tr('Cambiar nombre, carpeta y procedencia'),
         title: file.title,
         source: file.source,
+        folder: file.folder,
+        folders: theme.folders,
       ),
     );
     if (about == null || !context.mounted) return;
@@ -239,6 +400,7 @@ class ThemeFilesList extends StatelessWidget {
         path: file.path,
         title: about.title,
         source: about.source,
+        folder: about.folder,
       ),
       repo: file.repo,
       done: tr('Archivo cambiado.'),
@@ -288,9 +450,16 @@ class ThemeFilesList extends StatelessWidget {
 }
 
 class ThemeFileDetails {
-  const ThemeFileDetails({required this.title, required this.source});
+  const ThemeFileDetails({
+    required this.title,
+    required this.source,
+    required this.folder,
+  });
   final String title;
   final String source;
+
+  /// La carpeta del tema, o vacía para dejarlo suelto.
+  final String folder;
 }
 
 /// Cómo se enseña un archivo y de quién es.
@@ -300,6 +469,8 @@ class ThemeFileDialog extends StatefulWidget {
     required this.heading,
     this.title,
     this.source = '',
+    this.folder = '',
+    this.folders = const [],
   });
 
   final String heading;
@@ -307,6 +478,10 @@ class ThemeFileDialog extends StatefulWidget {
   /// Null cuando son varios a la vez: cada uno se queda con su nombre.
   final String? title;
   final String source;
+  final String folder;
+
+  /// Las que ya hay en el tema, para elegir una sin volver a escribirla.
+  final List<String> folders;
 
   @override
   State<ThemeFileDialog> createState() => _ThemeFileDialogState();
@@ -319,11 +494,15 @@ class _ThemeFileDialogState extends State<ThemeFileDialog> {
   late final TextEditingController _source = TextEditingController(
     text: widget.source,
   );
+  late final TextEditingController _folder = TextEditingController(
+    text: widget.folder,
+  );
 
   @override
   void dispose() {
     _title.dispose();
     _source.dispose();
+    _folder.dispose();
     super.dispose();
   }
 
@@ -334,6 +513,7 @@ class _ThemeFileDialogState extends State<ThemeFileDialog> {
       width: 460,
       child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (widget.title != null) ...[
             TextField(
@@ -353,6 +533,32 @@ class _ThemeFileDialogState extends State<ThemeFileDialog> {
               helperText: tr('Autor o dirección. En blanco si es tuyo.'),
             ),
           ),
+          const SizedBox(height: 10),
+          TextField(
+            key: const Key('theme-file-folder'),
+            controller: _folder,
+            decoration: InputDecoration(
+              labelText: tr('En qué carpeta'),
+              helperText: tr('Si no existe, se crea. En blanco, suelto.'),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          if (widget.folders.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final folder in widget.folders)
+                  ChoiceChip(
+                    label: Text(folder),
+                    selected: _folder.text.trim() == folder,
+                    onSelected: (on) =>
+                        setState(() => _folder.text = on ? folder : ''),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     ),
@@ -369,8 +575,57 @@ class _ThemeFileDialogState extends State<ThemeFileDialog> {
                 ThemeFileDetails(
                   title: _title.text.trim(),
                   source: _source.text.trim(),
+                  folder: _folder.text.trim(),
                 ),
               ),
+        child: Text(tr('Guardar')),
+      ),
+    ],
+  );
+}
+
+class _FolderNameDialog extends StatefulWidget {
+  const _FolderNameDialog({required this.name});
+  final String name;
+
+  @override
+  State<_FolderNameDialog> createState() => _FolderNameDialogState();
+}
+
+class _FolderNameDialogState extends State<_FolderNameDialog> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.name,
+  );
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(tr('Cambiar el nombre de la carpeta')),
+    content: SizedBox(
+      width: 380,
+      child: TextField(
+        key: const Key('theme-folder-name'),
+        controller: _name,
+        autofocus: true,
+        decoration: InputDecoration(labelText: tr('Cómo se llama')),
+        onChanged: (_) => setState(() {}),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(),
+        child: Text(tr('Cancelar')),
+      ),
+      FilledButton(
+        key: const Key('confirm-theme-folder'),
+        onPressed: _name.text.trim().isEmpty
+            ? null
+            : () => Navigator.of(context).pop(_name.text.trim()),
         child: Text(tr('Guardar')),
       ),
     ],

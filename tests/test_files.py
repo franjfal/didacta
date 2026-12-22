@@ -96,8 +96,8 @@ class AddingTests(FilesCase):
         self.assertFalse(os.path.exists(os.path.join(self.root, path)))
 
     def test_the_same_file_twice_is_one(self):
-        self.add("--folder", "geometria")
-        self.add("--folder", "geometria", theme="tema-2")
+        self.add("--into", "geometria")
+        self.add("--into", "geometria", theme="tema-2")
         self.assertEqual(files_mod.on_disk(self.root),
                          ["files/geometria/los-17-grupos.pdf"])
 
@@ -112,8 +112,8 @@ class AddingTests(FilesCase):
              "files/am-i/tema-1/los-17-grupos-2.pdf"])
 
     def test_one_that_another_theme_uses_is_not_deleted(self):
-        self.add("--folder", "g")
-        self.add("--folder", "g", theme="tema-2")
+        self.add("--into", "g")
+        self.add("--into", "g", theme="tema-2")
         path = "files/g/los-17-grupos.pdf"
         self.run_cli("files", "remove", "am-i", "2026-2027", path,
                      "--theme", "tema-1")
@@ -133,7 +133,7 @@ class AddingTests(FilesCase):
         self.assertEqual(self.add(theme="tema-9"), 1)
         self.assertIn("tema-9", self.out.getvalue())
         self.assertEqual(self.add(source=self.outside + "x"), 1)
-        self.assertEqual(self.add("--folder", "../fuera"), 1)
+        self.assertEqual(self.add("--into", "../fuera"), 1)
         self.assertEqual(self.text(), HAND_WRITTEN)
 
 
@@ -183,6 +183,52 @@ class TellingTests(FilesCase):
         courses, _ = repo_mod.scan_courses(self.root, self.settings)
         themes = courses["am-i"].years["2027-2028"].themes
         self.assertEqual([len(t.files) for t in themes], [1])
+
+
+class FolderTests(FilesCase):
+    def files(self, theme="tema-1"):
+        return self.themes()[theme].files
+
+    def test_se_guarda_en_una_carpeta_del_tema_y_se_lee_de_vuelta(self):
+        self.assertEqual(self.add("--folder", " Láminas  de color "), 0)
+        each, = self.files()
+        self.assertEqual(each.folder, "Láminas de color")
+        self.assertEqual(each.path,
+                         "files/am-i/tema-1/laminas-de-color/los-17-grupos.pdf")
+        self.assertEqual(each.as_dict()["folder"], "Láminas de color")
+
+    def test_sin_carpeta_el_indice_no_la_nombra(self):
+        self.add()
+        self.assertNotIn("folder", self.files()[0].as_dict())
+
+    def test_cada_tema_lo_pone_en_la_suya_y_el_archivo_esta_una_vez(self):
+        self.add("--into", "g", "--folder", "A")
+        self.add("--into", "g", "--folder", "B", theme="tema-2")
+        one, two = self.files()[0], self.files("tema-2")[0]
+        self.assertEqual(one.path, two.path)
+        self.assertEqual((one.folder, two.folder), ("A", "B"))
+
+    def test_mover_y_sacar_no_tocan_lo_demas(self):
+        self.add("--title", "Título", "--source", "Alguien")
+        path = self.files()[0].path
+        edit = ("files", "edit", "am-i", "2026-2027", path, "--theme", "tema-1")
+        self.assertEqual(self.run_cli(*edit, "--folder", "A"), 0)
+        self.assertEqual(self.run_cli(*edit, "--title", "Otro"), 0)
+        each, = self.files()
+        self.assertEqual((each.title, each.source, each.folder),
+                         ("Otro", "Alguien", "A"))
+        self.run_cli(*edit, "--folder", "")
+        self.assertEqual(self.files()[0].folder, "")
+
+    def test_renombrar_y_deshacer_una_carpeta(self):
+        self.add("--folder", "A")
+        rename = ("files", "rename-folder", "am-i", "2026-2027",
+                  "--theme", "tema-1", "--")
+        self.assertEqual(self.run_cli(*rename, "A", "B"), 0)
+        self.assertEqual(self.files()[0].folder, "B")
+        self.assertEqual(self.run_cli(*rename, "A", "C"), 1)
+        self.assertEqual(self.run_cli(*rename, "B", ""), 0)
+        self.assertEqual(self.files()[0].folder, "")
 
 
 if __name__ == "__main__":
