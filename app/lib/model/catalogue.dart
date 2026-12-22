@@ -446,6 +446,12 @@ class CourseTheme {
   /// tema pueden guardar cada uno los suyos.
   final List<ThemeFile> files;
 
+  /// Los nombres de sus carpetas de archivos, en el orden en que aparecen.
+  List<String> get folders => {
+    for (final file in files)
+      if (file.folder.isNotEmpty) file.folder,
+  }.toList();
+
   CourseTheme withFiles(List<ThemeFile> files) =>
       CourseTheme(id: id, titles: titles, files: files, repo: repo);
 
@@ -472,6 +478,7 @@ class ThemeFile {
     required this.path,
     this.name = '',
     this.source = '',
+    this.folder = '',
     this.bytes,
     this.repo = '',
   });
@@ -481,6 +488,7 @@ class ThemeFile {
         path: json['path'] as String? ?? '',
         name: json['title'] as String? ?? '',
         source: json['source'] as String? ?? '',
+        folder: json['folder'] as String? ?? '',
         bytes: (json['bytes'] as num?)?.toInt(),
         repo: repo,
       );
@@ -491,6 +499,10 @@ class ThemeFile {
 
   /// De quién es o de dónde salió. Vacío cuando nadie lo ha dicho.
   final String source;
+
+  /// La carpeta del tema en que se enseña. Vacía, suelto. No es la del disco:
+  /// el mismo archivo puede estar en otra en otro tema.
+  final String folder;
 
   /// Cuánto ocupa. Null cuando el tema lo nombra y el archivo no está.
   final int? bytes;

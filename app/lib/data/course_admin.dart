@@ -386,6 +386,7 @@ class CourseAdmin {
     required List<String> files,
     String title = '',
     String source = '',
+    String folder = '',
   }) => _change(
     arguments: [
       'files',
@@ -393,6 +394,7 @@ class CourseAdmin {
       '--theme=$theme',
       if (title.isNotEmpty && files.length == 1) '--title=$title',
       if (source.isNotEmpty) '--source=$source',
+      if (folder.isNotEmpty) '--folder=$folder',
       '--',
       course,
       year,
@@ -421,6 +423,7 @@ class CourseAdmin {
     required String path,
     required String title,
     required String source,
+    required String folder,
   }) => _change(
     arguments: [
       'files',
@@ -428,6 +431,7 @@ class CourseAdmin {
       '--theme=$theme',
       '--title=$title',
       '--source=$source',
+      '--folder=$folder',
       '--',
       course,
       year,
@@ -435,6 +439,31 @@ class CourseAdmin {
     ],
     paths: ['courses/$course/$year'],
     message: tr('Cambiar los datos de «{0}»', [path]),
+  );
+
+  /// Cambia el nombre de una carpeta de un tema. Vacío, la deshace y sus
+  /// archivos quedan sueltos.
+  Future<void> renameThemeFolder({
+    required String course,
+    required String year,
+    required String theme,
+    required String from,
+    required String to,
+  }) => _change(
+    arguments: [
+      'files',
+      'rename-folder',
+      '--theme=$theme',
+      '--',
+      course,
+      year,
+      from,
+      to,
+    ],
+    paths: ['courses/$course/$year'],
+    message: to.isEmpty
+        ? tr('Deshacer la carpeta «{0}» del tema «{1}»', [from, theme])
+        : tr('Cambiar la carpeta «{0}» a «{1}»', [from, to]),
   );
 
   /// Lo quita del tema, y del repositorio si ningún otro lo nombra.

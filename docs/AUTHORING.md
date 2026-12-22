@@ -631,9 +631,17 @@ El archivo está **una vez**, bajo `files/`, y el tema lo nombra en
       - path: "files/am-i/tema-1/articulo.pdf"
         title: "Los 17 grupos del plano"
         source: "Quien lo escribió"
+        folder: "Artículos"
 ```
 
-Con `--folder geometria/teselados` va a esa carpeta de `files/`, que es lo que
+Cuando son muchos, se ordenan en **carpetas**: `folder` es el nombre de la
+carpeta del tema en que se enseña cada uno. En la aplicación se elige al
+guardarlo o en **Cambiar nombre, carpeta y procedencia**; en el terminal, con
+`--folder "Artículos"`, y `didacta files rename-folder` le cambia el nombre.
+Es del tema y no del disco: el mismo archivo puede estar en otra carpeta en
+otro tema.
+
+Con `--into geometria/teselados` se guarda en esa ruta de `files/`, que es lo que
 conviene si va a servir a varias asignaturas. Duplicar el curso copia las
 referencias, no los archivos. Quitarlo de un tema solo lo borra si ningún otro
 lo nombra.

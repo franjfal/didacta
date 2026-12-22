@@ -18,6 +18,7 @@ La forma que tiene, y por qué:
           - path: files/geometria/teselados/grupos-del-plano.pdf
             title: Los 17 grupos del plano
             source: Autor o dirección de donde salió
+            folder: Artículos
 
 Es la misma regla que tienen las lecciones: un curso referencia, no contiene.
 Duplicar el año copia `themes.yaml` y por tanto las referencias, y los sesenta
@@ -26,6 +27,11 @@ megas de vídeos siguen estando una sola vez.
 Y es aparte de `content/` a propósito. Una unidad es material propio, que se
 edita, se traduce y se compila; un archivo se guarda tal cual. `source` existe
 para que esa diferencia no se pierda: dice de quién es lo que no es nuestro.
+
+`folder` es la carpeta **del tema** en que se enseña, y no la del disco. Son
+dos cosas porque el archivo está una vez y lo pueden nombrar varios temas, cada
+uno ordenado a su manera. Un solo nivel: con dos, encontrar una plantilla son
+tres clics.
 """
 
 from __future__ import annotations
@@ -54,15 +60,19 @@ class FilesError(Exception):
 class ThemeFile:
     """Un archivo nombrado por un tema."""
 
-    __slots__ = ("path", "title", "source")
+    __slots__ = ("path", "title", "source", "folder")
 
-    def __init__(self, path, title=None, source=None):
+    def __init__(self, path, title=None, source=None, folder=None):
         self.path = path
         self.title = title or ""
         self.source = source or ""
+        #: En qué carpeta del tema se enseña. Vacía, suelto.
+        self.folder = folder_name(folder)
 
     def as_dict(self, root=None):
         record = {"path": self.path, "title": self.title, "source": self.source}
+        if self.folder:
+            record["folder"] = self.folder
         if root is not None:
             # `null` es «no está», que la interfaz enseña en su sitio en lugar
             # de saltárselo.
@@ -70,6 +80,12 @@ class ThemeFile:
             record["bytes"] = (os.path.getsize(absolute)
                                if os.path.isfile(absolute) else None)
         return record
+
+
+def folder_name(name):
+    """El nombre de una carpeta, en una línea y sin espacios de más: con ellos
+    «Láminas » y «Láminas» serían dos."""
+    return " ".join(str(name or "").split())
 
 
 def check_path(path):
@@ -112,6 +128,7 @@ def parse(declared, where):
             path,
             title=str(item["title"]) if item.get("title") else "",
             source=str(item["source"]) if item.get("source") else "",
+            folder=item.get("folder"),
         ))
     return found
 
@@ -133,6 +150,8 @@ def lines_for(files, indent="    "):
             out.append("%s    title: %s" % (indent, _quoted(each.title)))
         if each.source:
             out.append("%s    source: %s" % (indent, _quoted(each.source)))
+        if each.folder:
+            out.append("%s    folder: %s" % (indent, _quoted(each.folder)))
     return out
 
 
