@@ -46,6 +46,7 @@ import re
 
 from . import freeze as freeze_mod
 from . import identity as identity_mod
+from . import files as files_mod
 from . import profiles as profiles_mod
 from . import yamlio
 
@@ -939,11 +940,13 @@ class Theme:
     este ordena un curso concreto, y su orden es el orden en que se da.
     """
 
-    __slots__ = ("id", "titles", "raw")
+    __slots__ = ("id", "titles", "files", "raw")
 
-    def __init__(self, id, titles=None, raw=None):
+    def __init__(self, id, titles=None, files=None, raw=None):
         self.id = id
         self.titles = titles or {}
+        #: Los archivos que se guardan con el tema. Véase `files.py`.
+        self.files = files or []
         self.raw = raw or {}
 
     def title(self, language=None):
@@ -955,8 +958,13 @@ class Theme:
                 return value
         return self.id
 
-    def as_dict(self):
-        return {"id": self.id, "title": dict(self.titles)}
+    def as_dict(self, root=None):
+        record = {"id": self.id, "title": dict(self.titles)}
+        # Solo cuando hay: así el índice de un repositorio que no los usa
+        # sigue saliendo byte a byte igual.
+        if self.files:
+            record["files"] = [each.as_dict(root) for each in self.files]
+        return record
 
 
 def load_themes(directory, settings):
@@ -986,8 +994,14 @@ def load_themes(directory, settings):
         if identifier in seen:
             raise RepoError("%s: duplicate theme `%s`" % (path, identifier))
         seen.add(identifier)
+        try:
+            files = files_mod.parse(
+                item.get("files"), "%s: theme `%s`" % (path, identifier))
+        except files_mod.FilesError as exc:
+            raise RepoError(str(exc))
         themes.append(Theme(
             id=identifier,
+            files=files,
             titles=yamlio.localised(item.get("title"), settings.languages,
                                     path=path, key="title"),
             raw=item,

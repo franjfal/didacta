@@ -118,7 +118,7 @@ def build(root, settings=None, latex_dir=None):
 
     unit_records = [_unit_record(unit, settings, usage) for unit in
                     sorted(units.values(), key=lambda item: item.relpath)]
-    course_records = [_course_record(course, settings) for course in
+    course_records = [_course_record(course, settings, root) for course in
                       sorted(courses.values(), key=lambda item: item.id)]
 
     return {
@@ -387,7 +387,7 @@ def _unit_record(unit, settings, usage):
     }
 
 
-def _course_record(course, settings):
+def _course_record(course, settings, root):
     years = {}
     for year, entry in sorted(course.years.items()):
         years[year] = {
@@ -397,7 +397,7 @@ def _course_record(course, settings):
             # Los temas que **este** repositorio declara para este curso. La
             # interfaz junta los de todos los que tenga abiertos; un tema que
             # no declara nadie no agrupa nada, y sus documentos salen sueltos.
-            "themes": [theme.as_dict() for theme in entry.themes],
+            "themes": [theme.as_dict(root) for theme in entry.themes],
             # Las versiones congeladas de este curso: un commit con nombre
             # cada una. Van en el índice porque la lista se enseña al lado del
             # curso y leer un `freezes.yaml` por año desde la interfaz sería

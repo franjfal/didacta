@@ -416,17 +416,38 @@ class CompositionPart {
 /// escribió el título ve sus documentos sueltos, como antes de que existieran
 /// los temas. Nunca desaparece material por no tener un repositorio.
 class CourseTheme {
-  const CourseTheme({required this.id, required this.titles, this.repo = ''});
+  const CourseTheme({
+    required this.id,
+    required this.titles,
+    this.files = const [],
+    this.repo = '',
+  });
 
   factory CourseTheme.fromJson(Map<String, dynamic> json, {String repo = ''}) =>
       CourseTheme(
         id: json['id'] as String? ?? '',
         titles: _stringMap(json['title']),
+        files: [
+          for (final item in (json['files'] as List?) ?? const [])
+            ThemeFile.fromJson(
+              (item as Map).cast<String, dynamic>(),
+              repo: repo,
+            ),
+        ],
         repo: repo,
       );
 
   final String id;
   final Map<String, String> titles;
+
+  /// Los archivos que se guardan con el tema: lo que no se compila.
+  ///
+  /// Cada uno sabe de qué repositorio es, porque dos que declaran el mismo
+  /// tema pueden guardar cada uno los suyos.
+  final List<ThemeFile> files;
+
+  CourseTheme withFiles(List<ThemeFile> files) =>
+      CourseTheme(id: id, titles: titles, files: files, repo: repo);
 
   /// Quién lo declara. Para poder decirlo en la interfaz cuando hay varios
   /// repositorios abiertos.
@@ -440,6 +461,62 @@ class CourseTheme {
     }
     return id;
   }
+}
+
+/// Un archivo guardado con un tema: un artículo, una plantilla, un vídeo.
+///
+/// Material que no se compila y que muchas veces es de otra persona, así que
+/// lleva de quién es ([source]) y no pasa por la biblioteca.
+class ThemeFile {
+  const ThemeFile({
+    required this.path,
+    this.name = '',
+    this.source = '',
+    this.bytes,
+    this.repo = '',
+  });
+
+  factory ThemeFile.fromJson(Map<String, dynamic> json, {String repo = ''}) =>
+      ThemeFile(
+        path: json['path'] as String? ?? '',
+        name: json['title'] as String? ?? '',
+        source: json['source'] as String? ?? '',
+        bytes: (json['bytes'] as num?)?.toInt(),
+        repo: repo,
+      );
+
+  /// Relativa a la raíz de su repositorio, siempre bajo `files/`.
+  final String path;
+  final String name;
+
+  /// De quién es o de dónde salió. Vacío cuando nadie lo ha dicho.
+  final String source;
+
+  /// Cuánto ocupa. Null cuando el tema lo nombra y el archivo no está.
+  final int? bytes;
+  final String repo;
+
+  String get title => name.isNotEmpty ? name : path.split('/').last;
+
+  bool get missing => bytes == null;
+
+  String get extension {
+    final last = path.split('/').last;
+    final dot = last.lastIndexOf('.');
+    return dot < 0 ? '' : last.substring(dot + 1).toLowerCase();
+  }
+
+  /// Si abrirlo lo **ejecutaría** en lugar de enseñarlo.
+  ///
+  /// Un repositorio se comparte, y un clic en la fila de un tema no puede ser
+  /// lanzar el programa que alguien metió en él. Estos se enseñan en su
+  /// carpeta, y ejecutarlos es una decisión que se toma allí.
+  bool get runs => const {
+    'app', 'bat', 'cmd', 'com', 'command', 'desktop', 'dmg', 'exe', 'hta', //
+    'inetloc', 'jar', 'js', 'jse', 'lnk', 'msi', 'pkg', 'ps1', 'py', 'rb',
+    'reg', 'scpt', 'scr', 'sh', 'terminal', 'tool', 'url', 'vbs', 'webloc',
+    'workflow', 'wsf', '',
+  }.contains(extension);
 }
 
 class Document {
@@ -754,8 +831,17 @@ class CourseYear {
     // de los dos-- y el primero se queda con el título. Que uno declare y el
     // otro no es el caso normal, no una discrepancia.
     final byTheme = {for (final theme in themes) theme.id: theme};
+    //
+    // Sus archivos sí se suman: cada repositorio guarda los suyos, y
+    // quedarse con los del primero escondería los del otro.
+    final otherTheme = {for (final theme in other.themes) theme.id: theme};
     final mergedThemes = [
-      ...themes,
+      for (final theme in themes)
+        if (otherTheme[theme.id] case final CourseTheme same
+            when same.files.isNotEmpty)
+          theme.withFiles([...theme.files, ...same.files])
+        else
+          theme,
       for (final theme in other.themes)
         if (!byTheme.containsKey(theme.id)) theme,
     ];
@@ -824,7 +910,11 @@ class CourseYear {
       group: group,
       themes: [
         for (final theme in themes)
-          if (!hidden.contains(theme.repo)) theme,
+          if (!hidden.contains(theme.repo))
+            theme.withFiles([
+              for (final file in theme.files)
+                if (!hidden.contains(file.repo)) file,
+            ]),
       ],
       documents: kept,
       freezes: [

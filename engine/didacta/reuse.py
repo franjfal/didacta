@@ -26,6 +26,7 @@ import re
 import shutil
 
 from . import compose as compose_mod
+from . import files as files_mod
 from . import identity as identity_mod
 from . import repo as repo_mod
 from . import yamlio
@@ -246,6 +247,7 @@ def _copy_themes(source_entry, target_entry, wanted, settings):
         for code in settings.languages:
             if theme.titles.get(code):
                 body.append("      %s: %s" % (code, yamlio._fmt(theme.titles[code])))
+        body.extend(files_mod.lines_for(theme.files))
     with open(path, "w", encoding="utf-8") as handle:
         handle.write(text + "\n" + "\n".join(body) + "\n")
     return [theme.id for theme in missing]

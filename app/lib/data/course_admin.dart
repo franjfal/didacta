@@ -377,6 +377,78 @@ class CourseAdmin {
     message: tr('Declarar el tema «{0}» en {1} {2}', [title, course, year]),
   );
 
+  /// Guarda archivos en un tema: el motor los copia a `files/` y el tema los
+  /// nombra. [title] solo vale con uno; con varios, cada uno lleva su nombre.
+  Future<void> addThemeFiles({
+    required String course,
+    required String year,
+    required String theme,
+    required List<String> files,
+    String title = '',
+    String source = '',
+  }) => _change(
+    arguments: [
+      'files',
+      'add',
+      '--theme=$theme',
+      if (title.isNotEmpty && files.length == 1) '--title=$title',
+      if (source.isNotEmpty) '--source=$source',
+      '--',
+      course,
+      year,
+      ...files,
+    ],
+    paths: ['courses/$course/$year', 'files'],
+    message: files.length == 1
+        ? tr('Guardar un archivo en el tema «{0}» de {1} {2}', [
+            theme,
+            course,
+            year,
+          ])
+        : tr('Guardar {0} archivos en el tema «{1}» de {2} {3}', [
+            files.length,
+            theme,
+            course,
+            year,
+          ]),
+  );
+
+  /// Cambia cómo se enseña un archivo y de quién es.
+  Future<void> editThemeFile({
+    required String course,
+    required String year,
+    required String theme,
+    required String path,
+    required String title,
+    required String source,
+  }) => _change(
+    arguments: [
+      'files',
+      'edit',
+      '--theme=$theme',
+      '--title=$title',
+      '--source=$source',
+      '--',
+      course,
+      year,
+      path,
+    ],
+    paths: ['courses/$course/$year'],
+    message: tr('Cambiar los datos de «{0}»', [path]),
+  );
+
+  /// Lo quita del tema, y del repositorio si ningún otro lo nombra.
+  Future<void> removeThemeFile({
+    required String course,
+    required String year,
+    required String theme,
+    required String path,
+  }) => _change(
+    arguments: ['files', 'remove', '--theme=$theme', '--', course, year, path],
+    paths: ['courses/$course/$year', 'files'],
+    message: tr('Quitar «{0}» del tema «{1}»', [path, theme]),
+  );
+
   /// Copia documentos de un curso a otro.
   ///
   /// Composición, nunca contenido: el curso de destino **referencia las

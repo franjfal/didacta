@@ -46,6 +46,7 @@ import 'document_properties.dart';
 import 'export_actions.dart';
 import 'heading_title.dart';
 import 'theme.dart';
+import 'theme_files.dart';
 import 'tour.dart';
 import '../l10n/tr.dart';
 
@@ -1539,6 +1540,17 @@ class _DocumentsState extends State<_Documents> {
                     onReorder: _reorderWithin,
                     onRemove: (id, title) => _remove(id, title),
                     onAdd: () => _add(theme: group.theme?.id),
+                    onAddFiles:
+                        group.theme != null &&
+                            widget.session.canWriteIn(group.theme!.repo)
+                        ? () => addThemeFiles(
+                            context,
+                            widget.session,
+                            course: widget.course.id,
+                            year: widget.year,
+                            theme: group.theme!,
+                          )
+                        : null,
                   ),
               ],
             ),
@@ -1831,6 +1843,7 @@ class _ThemeCard extends StatelessWidget {
     required this.onReorder,
     required this.onRemove,
     required this.onAdd,
+    this.onAddFiles,
   });
 
   /// Si es el tema que señala el tour, y dentro, su primer documento.
@@ -1883,6 +1896,10 @@ class _ThemeCard extends StatelessWidget {
   /// que se olvidaba.
   final VoidCallback onAdd;
 
+  /// Guardar archivos en este tema. Null cuando no se puede escribir en el
+  /// repositorio que lo declara, que es donde quedarían.
+  final VoidCallback? onAddFiles;
+
   @override
   Widget build(BuildContext context) {
     final byId = {
@@ -1919,16 +1936,33 @@ class _ThemeCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   ..._tiles(byId),
+                  ThemeFilesList(
+                    session: session,
+                    course: course.id,
+                    year: year,
+                    theme: group.theme!,
+                  ),
                   if (canWrite)
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(6, 2, 6, 4),
-                        child: TextButton.icon(
-                          key: Key('add-document-${group.theme!.id}'),
-                          icon: const Icon(Icons.add, size: 15),
-                          label: Text(tr('Documento en este tema')),
-                          onPressed: onAdd,
+                        child: Wrap(
+                          children: [
+                            TextButton.icon(
+                              key: Key('add-document-${group.theme!.id}'),
+                              icon: const Icon(Icons.add, size: 15),
+                              label: Text(tr('Documento en este tema')),
+                              onPressed: onAdd,
+                            ),
+                            if (onAddFiles != null)
+                              TextButton.icon(
+                                key: Key('add-files-${group.theme!.id}'),
+                                icon: const Icon(Icons.attach_file, size: 15),
+                                label: Text(tr('Archivos en este tema')),
+                                onPressed: onAddFiles,
+                              ),
+                          ],
                         ),
                       ),
                     ),
@@ -2036,8 +2070,15 @@ class _ThemeCard extends StatelessWidget {
             .length;
       }
     }
-    if (total > visible) return tr('{0} de {1} documentos', [visible, total]);
-    return visible == 1 ? tr('1 documento') : tr('{0} documentos', [visible]);
+    final documents = total > visible
+        ? tr('{0} de {1} documentos', [visible, total])
+        : visible == 1
+        ? tr('1 documento')
+        : tr('{0} documentos', [visible]);
+    final files = theme?.files.length ?? 0;
+    if (files == 0) return documents;
+    return '$documents · '
+        '${files == 1 ? tr('1 archivo') : tr('{0} archivos', [files])}';
   }
 
   /// Una sublista arrastrable por repositorio.

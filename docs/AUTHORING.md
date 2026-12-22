@@ -606,6 +606,42 @@ dentro.
 
 ---
 
+## Archivos de un tema
+
+El artículo que se reparte, la plantilla que se recorta, el vídeo que se
+proyecta: material que acompaña al tema y no se compila, y que muchas veces es
+de otra persona. Se guarda desde la aplicación, con **Archivos en este tema**,
+o desde el terminal:
+
+```bash
+didacta files add am-i 2026-2027 articulo.pdf --theme tema-1 \
+  --title "Los 17 grupos del plano" --source "Quien lo escribió"
+didacta files list
+didacta files remove am-i 2026-2027 files/am-i/tema-1/articulo.pdf --theme tema-1
+```
+
+El archivo está **una vez**, bajo `files/`, y el tema lo nombra en
+`themes.yaml`:
+
+```yaml
+  - id: tema-1
+    title:
+      es: "Tema 1: teselados"
+    files:
+      - path: "files/am-i/tema-1/articulo.pdf"
+        title: "Los 17 grupos del plano"
+        source: "Quien lo escribió"
+```
+
+Con `--folder geometria/teselados` va a esa carpeta de `files/`, que es lo que
+conviene si va a servir a varias asignaturas. Duplicar el curso copia las
+referencias, no los archivos. Quitarlo de un tema solo lo borra si ningún otro
+lo nombra.
+
+GitHub no admite archivos de más de 100 MB, así que Didacta tampoco.
+
+---
+
 ## Un curso académico nuevo
 
 ```bash
