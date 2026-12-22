@@ -304,7 +304,8 @@ def tool_read_course(workspace, arguments):
         "year": year.year,
         "language": year.language,
         "themes": [
-            {"id": theme.id, "title": dict(theme.titles or {})}
+            # Con sus archivos: lo que acompaña al tema sin ser una lección.
+            theme.as_dict()
             for theme in year.themes
         ],
         "documents": [

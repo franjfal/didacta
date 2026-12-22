@@ -584,6 +584,14 @@ todo su material; lo que no ve es la agrupación. No hay ningún caso en el que
 falte un fichero y desaparezca contenido, que es la propiedad sin la cual esto
 no se podría usar entre varias personas.
 
+Un tema lleva además **archivos**: lo que se guarda con él y no se compila. El
+archivo está una vez, bajo `files/`, y `themes.yaml` lo nombra con su título y
+su procedencia. Es la regla de las lecciones --un curso referencia, no
+contiene--, así que duplicar un año no duplica sus vídeos. No van en
+`content/` porque una unidad es material propio, que se edita, se traduce y se
+compila; mezclar ahí el PDF de otra persona borraría la diferencia entre lo
+que es nuestro y lo que no.
+
 Por qué no es el `topic` de `taxonomy.yaml`, que se le parece: aquel clasifica
 una unidad por área de conocimiento y lo comparten varias asignaturas; este
 ordena un curso concreto, y su orden es el orden en que se da. Atar el segundo
